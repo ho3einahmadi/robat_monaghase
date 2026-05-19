@@ -1,2 +1,23 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# پوشه‌های موقت و سنگین
+browser/
+build/
+dist/
+output/
+__pycache__/
+
+# فایل‌های لاگ و دیتابیس
+*.log
+*.tmp
+*.db
+*.sqlite
+
+# فایل‌های تنظیمات سیستم
+.env
+.venv/
+venv/
+.idea/
+.vscode/
+
+# خروجی‌های کامپایلر
+*.spec
+*.exe
