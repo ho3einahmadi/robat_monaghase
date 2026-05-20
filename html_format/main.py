@@ -5,19 +5,26 @@ import logging
 from datetime import datetime
 from pathlib import Path
 import html
+import requests
 
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright, TimeoutError
 from PySide6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout,
-    QLabel, QPushButton, QListWidget, QTextEdit,
-    QMessageBox, QListWidgetItem
+    QLabel, QPushButton, QMessageBox,
+    QComboBox, QLineEdit
 )
 from PySide6.QtCore import Qt
 
+HTML_OUTPUT_DIR = Path.cwd() / "screenshots"
+HTML_OUTPUT_DIR.mkdir(exist_ok=True)
 
-HTML_OUTPUT_DIR = Path.cwd()
-
+# =========================
+# تنظیمات داخلی بله
+# =========================
+BALE_BOT_TOKEN = "1463482268:uP72RxCRu_Ge6avnTMwaPe6n08E4zoKZaEA"
+BALE_CHAT_ID = "1274292380"
+BALE_API_BASE = f"https://tapi.bale.ai/bot{BALE_BOT_TOKEN}"
 
 APP_STYLE = """
 QWidget {
@@ -39,16 +46,6 @@ QLabel#sectionLabel {
     font-weight: 600;
     color: #1e3a8a;
 }
-QTextEdit {
-    background: white;
-    border: 1px solid #cbd5e1;
-    border-radius: 10px;
-    padding: 10px;
-    selection-background-color: #3b82f6;
-}
-QTextEdit:focus {
-    border: 1px solid #3b82f6;
-}
 QPushButton {
     background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1e3a8a, stop:1 #3b82f6);
     color: white;
@@ -64,27 +61,59 @@ QPushButton:disabled {
     background: #94a3b8;
     color: #e2e8f0;
 }
-QListWidget {
+QComboBox {
     background: white;
     border: 1px solid #cbd5e1;
     border-radius: 10px;
-    padding: 6px;
-}
-QListWidget::item {
     padding: 8px;
-    border-bottom: 1px solid #e2e8f0;
+    font-size: 14px;
 }
-QListWidget::item:selected {
-    background: #dbeafe;
-    color: #1e3a8a;
+QLineEdit {
+    background: white;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 8px;
+    font-size: 14px;
 }
 """
-
 
 def resource_path(relative_path: str) -> Path:
     if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
         return Path(sys._MEIPASS) / relative_path
     return Path(__file__).resolve().parent / relative_path
+
+
+class BaleBotMessenger:
+    def __init__(self, token: str, chat_id: str):
+        self.token = token.strip()
+        self.chat_id = str(chat_id).strip()
+        self.base_url = f"https://tapi.bale.ai/bot{self.token}"
+        self.session = requests.Session()
+
+    def send_photo(self, image_path: str, caption: str = ""):
+        url = f"{self.base_url}/sendPhoto"
+        with open(image_path, "rb") as f:
+            files = {"photo": (Path(image_path).name, f, "image/png")}
+            data = {"chat_id": self.chat_id, "caption": caption}
+            r = self.session.post(url, data=data, files=files, timeout=180)
+        r.raise_for_status()
+        return r.json()
+
+    def send_document(self, file_path: str, caption: str = ""):
+        url = f"{self.base_url}/sendDocument"
+        with open(file_path, "rb") as f:
+            files = {"document": (Path(file_path).name, f)}
+            data = {"chat_id": self.chat_id, "caption": caption}
+            r = self.session.post(url, data=data, files=files, timeout=180)
+        r.raise_for_status()
+        return r.json()
+
+    def send_screenshot(self, file_path: str, search_term: str):
+        caption = f"اسکرین‌شات نتیجه جستجو برای: {search_term}"
+        try:
+            return self.send_photo(file_path, caption=caption)
+        except Exception:
+            return self.send_document(file_path, caption=caption)
 
 
 class SiteLogger:
@@ -96,6 +125,8 @@ class SiteLogger:
         self.playwright = None
         self.all_tables_data = []
         self.last_html_file = None
+        self.logger = logging.getLogger(__name__)
+        self.bale = BaleBotMessenger(BALE_BOT_TOKEN, BALE_CHAT_ID)
 
         logging.basicConfig(
             level=logging.INFO,
@@ -105,11 +136,10 @@ class SiteLogger:
                 logging.StreamHandler()
             ]
         )
-        self.logger = logging.getLogger(__name__)
 
     def setup_browser(self):
         self.playwright = sync_playwright().start()
-        chrome_path = resource_path(r"browser\chrome-win64\chrome.exe")
+        chrome_path = resource_path(r"browser\\chrome-win64\\chrome.exe")
         if not chrome_path.exists():
             raise FileNotFoundError(f"chrome.exe پیدا نشد: {chrome_path}")
 
@@ -203,22 +233,11 @@ class SiteLogger:
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap');
         * {{ margin: 0; padding: 0; box-sizing: border-box; }}
-        :root {{
-            --primary-color: #1e3a8a;
-            --secondary-color: #3b82f6;
-            --accent-color: #10b981;
-            --dark-bg: #0f172a;
-            --light-bg: #f8fafc;
-            --border-color: #e2e8f0;
-            --text-primary: #1e293b;
-            --shadow-md: 0 4px 6px -1px rgba(0,0,0,.1);
-            --shadow-xl: 0 20px 25px -5px rgba(0,0,0,.1);
-        }}
         body {{
             font-family: 'Vazirmatn', 'Segoe UI', Tahoma, sans-serif;
             font-size: 14px;
             line-height: 1.8;
-            color: var(--text-primary);
+            color: #1e293b;
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             padding: 40px 20px;
             min-height: 100vh;
@@ -229,7 +248,7 @@ class SiteLogger:
             background: #fff;
             border-radius: 16px;
             overflow: hidden;
-            box-shadow: var(--shadow-xl);
+            box-shadow: 0 20px 25px -5px rgba(0,0,0,.1);
         }}
         .page-header {{
             background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
@@ -242,19 +261,12 @@ class SiteLogger:
             font-weight: 700;
             margin-bottom: 15px;
         }}
-        .meta {{
-            display: flex;
-            justify-content: center;
-            gap: 24px;
-            flex-wrap: wrap;
-            margin-top: 16px;
-        }}
         .section {{
             margin: 32px;
             background: white;
             border-radius: 12px;
             overflow: hidden;
-            box-shadow: var(--shadow-md);
+            box-shadow: 0 4px 6px -1px rgba(0,0,0,.1);
         }}
         .section-header {{
             background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
@@ -266,35 +278,19 @@ class SiteLogger:
             gap: 12px;
         }}
         .table-wrapper {{ padding: 24px; overflow-x: auto; }}
-        .table-title {{
-            font-size: 16px;
-            font-weight: 600;
-            color: var(--primary-color);
-            margin-bottom: 16px;
-            padding: 12px 20px;
-            background: linear-gradient(to left, #eff6ff 0%, #dbeafe 100%);
-            border-right: 5px solid var(--secondary-color);
-            border-radius: 8px;
-        }}
         table {{
             width: 100%;
-            border-collapse: separate;
-            border-spacing: 0;
+            border-collapse: collapse;
             background: white;
-            border-radius: 8px;
-            overflow: hidden;
         }}
         td, th {{
             padding: 12px 16px;
-            border-left: 1px solid var(--border-color);
-            border-bottom: 1px solid var(--border-color);
+            border: 1px solid #e2e8f0;
             text-align: right;
             vertical-align: middle;
         }}
-        tr:last-child td {{ border-bottom: none; }}
-        td:first-child, th:first-child {{ background: #f8fafc; font-weight: 600; color: var(--secondary-color); }}
         .page-footer {{
-            background: var(--dark-bg);
+            background: #0f172a;
             color: white;
             padding: 28px 40px;
             text-align: center;
@@ -305,10 +301,7 @@ class SiteLogger:
 <div class="container">
     <div class="page-header">
         <h1>📊 گزارش سامانه تدارکات الکترونیکی دولت</h1>
-        <div class="meta">
-            <p>تاریخ تهیه: {datetime.now().strftime('%Y/%m/%d - %H:%M:%S')}</p>
-            <p>تعداد کل بخش‌ها: {len(self.all_tables_data)}</p>
-        </div>
+        <p>تاریخ تهیه: {datetime.now().strftime('%Y/%m/%d - %H:%M:%S')}</p>
     </div>
 """
 
@@ -317,13 +310,12 @@ class SiteLogger:
     <div class="section">
         <div class="section-header">
             <h2>🔍 جستجو: {html.escape(item['search_term'])}</h2>
-            <div>زمان استخراج: {html.escape(item['timestamp'])} | تعداد جداول: {len(item['tables'])}</div>
+            <div>زمان استخراج: {html.escape(item['timestamp'])}</div>
         </div>
 """
-            for table_idx, table_data in enumerate(item['tables'], 1):
-                html_content += f"""
+            for table_data in item['tables']:
+                html_content += """
         <div class="table-wrapper">
-            <div class="table-title">جدول {table_idx} - {len(table_data['rows'])} ردیف</div>
             <table><tbody>
 """
                 for row in table_data['rows']:
@@ -334,10 +326,9 @@ class SiteLogger:
 """
             html_content += "</div>\n"
 
-        html_content += f"""
+        html_content += """
     <div class="page-footer">
-        <p>🤖 تولید شده توسط حسین احمدی (بن بیگی)</p>
-        <p>تعداد کل جداول استخراج شده: {sum(len(item['tables']) for item in self.all_tables_data)}</p>
+        <p>تولید شده توسط برنامه شما</p>
     </div>
 </div>
 </body>
@@ -347,6 +338,29 @@ class SiteLogger:
             f.write(html_content)
 
         return str(filename)
+
+    def take_screenshot(self, page, search_term):
+        screenshot_dir = Path.cwd() / "screenshots"
+        screenshot_dir.mkdir(exist_ok=True)
+
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        safe_term = search_term.replace(" ", "_").replace("/", "_").replace("\\", "_")
+        screenshot_path = screenshot_dir / f"{safe_term}_{timestamp}.png"
+
+        try:
+            page.screenshot(path=str(screenshot_path), full_page=True)
+            self.logger.info(f"اسکرین‌شات ذخیره شد: {screenshot_path}")
+            return str(screenshot_path)
+        except Exception as e:
+            self.logger.error(f"خطا در گرفتن اسکرین‌شات: {e}")
+            return None
+
+    def send_to_bale(self, screenshot_path, term):
+        try:
+            return self.bale.send_screenshot(screenshot_path, term)
+        except Exception as e:
+            self.logger.error(f"خطا در ارسال به بله برای '{term}': {e}")
+            return None
 
     def run_automation(self):
         try:
@@ -394,8 +408,12 @@ class SiteLogger:
                         self.page.get_by_role("button", name="pdf").click()
 
                     page1 = page1_info.value
-                    table_data = self.scrape_table_html(page1, term)
 
+                    screenshot_path = self.take_screenshot(page1, term)
+                    if screenshot_path:
+                        self.send_to_bale(screenshot_path, term)
+
+                    table_data = self.scrape_table_html(page1, term)
                     if table_data:
                         self.all_tables_data.append(table_data)
 
@@ -430,44 +448,72 @@ class App(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("اپلیکیشن اتوماسیون")
-        self.resize(900, 650)
+        self.resize(980, 520)
         self.logger = None
         self.html_file = None
 
+        self.default_categories = [
+            "مانتو",
+            "مانتو شلوار",
+            "کاپشن",
+            "کاپشن شلوار",
+            "دو بنده",
+            "کت و شلوار",
+            "پیراهن",
+            "ژیله",
+            "جلیقه",
+            "زیر پوش",
+            "جوراب",
+            "کلاه",
+            "کفش",
+            "تی شرت",
+            "کمربند",
+            "ژاکت",
+            "بتل",
+            "البسه",
+            "پوشاک",
+            "لباس",
+            "شورت",
+            "بادی‌سوت",
+            "یک‌سره خلبانی",
+            "پاگون‌دار",
+            "همه موارد"
+        ]
+
         layout = QVBoxLayout(self)
-        layout.setSpacing(14)
+        layout.setSpacing(12)
 
         self.title = QLabel("سامانه اجرای فرایند")
         self.title.setObjectName("titleLabel")
         self.title.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.title)
 
-        self.section1 = QLabel("کلمات کلیدی سرچ")
-        self.section1.setObjectName("sectionLabel")
-        layout.addWidget(self.section1)
+        sel_label = QLabel("انتخاب دسته برای جستجو")
+        sel_label.setObjectName("sectionLabel")
+        layout.addWidget(sel_label)
 
-        self.keyword_input = QTextEdit()
-        self.keyword_input.setPlaceholderText("هر خط یک کلمه کلیدی\nمثلاً:\nکاپشن\nپیراهن\nلباس کار")
-        self.keyword_input.setMinimumHeight(140)
-        layout.addWidget(self.keyword_input)
+        self.category_combo = QComboBox()
+        for cat in self.default_categories:
+            self.category_combo.addItem(cat)
+        self.category_combo.setMinimumHeight(36)
+        layout.addWidget(self.category_combo)
 
-        self.add_btn = QPushButton("افزودن به لیست")
-        self.add_btn.clicked.connect(self.add_keywords)
-        layout.addWidget(self.add_btn)
-
-        self.keyword_list = QListWidget()
-        layout.addWidget(self.keyword_list)
+        add_row = QHBoxLayout()
+        self.new_category_input = QLineEdit()
+        self.new_category_input.setPlaceholderText("گزینه جدید وارد کنید")
+        self.new_category_input.setMinimumHeight(36)
+        self.add_new_btn = QPushButton("افزودن گزینه جدید")
+        self.add_new_btn.clicked.connect(self.add_new_category)
+        add_row.addWidget(self.new_category_input)
+        add_row.addWidget(self.add_new_btn)
+        layout.addLayout(add_row)
 
         btn_row = QHBoxLayout()
-        self.remove_btn = QPushButton("حذف انتخاب‌شده")
-        self.remove_btn.clicked.connect(self.remove_selected)
         self.run_btn = QPushButton("اجرای فرایند")
         self.run_btn.clicked.connect(self.run_process)
         self.open_html_btn = QPushButton("باز کردن HTML")
         self.open_html_btn.clicked.connect(self.open_html)
         self.open_html_btn.setEnabled(False)
-
-        btn_row.addWidget(self.remove_btn)
         btn_row.addWidget(self.run_btn)
         btn_row.addWidget(self.open_html_btn)
         layout.addLayout(btn_row)
@@ -476,30 +522,32 @@ class App(QWidget):
         self.status.setAlignment(Qt.AlignRight)
         layout.addWidget(self.status)
 
-    def add_keywords(self):
-        text = self.keyword_input.toPlainText().strip()
-        if not text:
+    def add_new_category(self):
+        new_category = self.new_category_input.text().strip()
+        if not new_category:
+            QMessageBox.warning(self, "هشدار", "لطفاً نام گزینه جدید را وارد کنید.")
             return
-        items = [line.strip() for line in text.splitlines() if line.strip()]
-        existing = {self.keyword_list.item(i).text() for i in range(self.keyword_list.count())}
-        for item in items:
-            if item not in existing:
-                self.keyword_list.addItem(QListWidgetItem(item))
-        self.keyword_input.clear()
-        self.status.setText(f"{self.keyword_list.count()} کلمه کلیدی در لیست است.")
+        for i in range(self.category_combo.count()):
+            if self.category_combo.itemText(i) == new_category:
+                QMessageBox.warning(self, "هشدار", f"گزینه '{new_category}' قبلاً وجود دارد.")
+                return
+        last_index = self.category_combo.count() - 1
+        if self.category_combo.itemText(last_index) == "همه موارد":
+            self.category_combo.insertItem(last_index, new_category)
+        else:
+            self.category_combo.addItem(new_category)
+        self.new_category_input.clear()
 
-    def remove_selected(self):
-        for item in self.keyword_list.selectedItems():
-            self.keyword_list.takeItem(self.keyword_list.row(item))
-        self.status.setText(f"{self.keyword_list.count()} کلمه کلیدی باقی ماند.")
-
-    def get_terms(self):
-        return [self.keyword_list.item(i).text() for i in range(self.keyword_list.count())]
+    def get_selected_terms(self):
+        sel = self.category_combo.currentText()
+        if sel == "همه موارد":
+            return [self.category_combo.itemText(i) for i in range(self.category_combo.count() - 1)]
+        return [sel]
 
     def run_process(self):
-        terms = self.get_terms()
+        terms = self.get_selected_terms()
         if not terms:
-            QMessageBox.warning(self, "هشدار", "حداقل یک کلمه کلیدی وارد کنید.")
+            QMessageBox.warning(self, "هشدار", "هیچ گزینه‌ای برای جستجو وجود ندارد.")
             return
 
         self.status.setText("در حال اجرا...")
