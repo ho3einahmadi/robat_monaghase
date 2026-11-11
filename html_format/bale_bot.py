@@ -1,7 +1,8 @@
+import os
 import requests
 
 # 1. توکن خود را اینجا قرار دهید
-TOKEN = "1463482268:uP72RxCRu_Ge6avnTMwaPe6n08E4zoKZaEA"
+TOKEN = os.environ["BALE_BOT_TOKEN"]
 BASE_URL = f"https://tapi.bale.ai/bot{TOKEN}"
 
 def get_me():

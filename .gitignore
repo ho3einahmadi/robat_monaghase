@@ -21,3 +21,11 @@ venv/
 # خروجی‌های کامپایلر
 *.spec
 *.exe
+
+# Runtime output / خروجی اجرا
+screenshots/
+html_format/screenshots/
+img_format/*.png
+img_format/*.log
+site_actions.log
+*.spec

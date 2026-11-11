@@ -1,3 +1,4 @@
+import os
 import time
 from datetime import datetime
 from playwright.sync_api import sync_playwright, TimeoutError
@@ -54,12 +55,12 @@ class SiteLogger:
             # ورود اطلاعات کاربری
             self.logger.info("وارد کردن شناسه کاربری")
             self.page.get_by_role("textbox", name="شناسه کاربری").click()
-            self.page.get_by_role("textbox", name="شناسه کاربری").fill("NL102844")
+            self.page.get_by_role("textbox", name="شناسه کاربری").fill(os.environ["SETAD_USERNAME"])
             time.sleep(1)
             
             self.logger.info("وارد کردن کلمه عبور")
             self.page.get_by_role("textbox", name="کلمه عبور").click()
-            self.page.get_by_role("textbox", name="کلمه عبور").fill("benbeygi@04")
+            self.page.get_by_role("textbox", name="کلمه عبور").fill(os.environ["SETAD_PASSWORD"])
             time.sleep(1)
             
             # انتظار برای ورود دستی کد امنیتی

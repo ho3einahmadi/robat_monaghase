@@ -1,3 +1,4 @@
+import os
 import sys
 import time
 import webbrowser
@@ -22,8 +23,8 @@ HTML_OUTPUT_DIR.mkdir(exist_ok=True)
 # =========================
 # تنظیمات داخلی بله
 # =========================
-BALE_BOT_TOKEN = "1463482268:uP72RxCRu_Ge6avnTMwaPe6n08E4zoKZaEA"
-BALE_CHAT_ID = "1274292380"
+BALE_BOT_TOKEN = os.environ["BALE_BOT_TOKEN"]
+BALE_CHAT_ID = os.environ["BALE_CHAT_ID"]
 BALE_API_BASE = f"https://tapi.bale.ai/bot{BALE_BOT_TOKEN}"
 
 APP_STYLE = """
@@ -368,11 +369,11 @@ class SiteLogger:
             time.sleep(2)
 
             self.page.get_by_role("textbox", name="شناسه کاربری").click()
-            self.page.get_by_role("textbox", name="شناسه کاربری").fill("NL102844")
+            self.page.get_by_role("textbox", name="شناسه کاربری").fill(os.environ["SETAD_USERNAME"])
             time.sleep(1)
 
             self.page.get_by_role("textbox", name="کلمه عبور").click()
-            self.page.get_by_role("textbox", name="کلمه عبور").fill("benbeygi@04")
+            self.page.get_by_role("textbox", name="کلمه عبور").fill(os.environ["SETAD_PASSWORD"])
             time.sleep(1)
 
             print("لطفاً کد امنیتی را وارد کنید و دکمه ورود را بزنید")
